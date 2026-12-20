@@ -15,7 +15,8 @@ There is no test script or configured test runner, so there is currently no sing
 - The public portfolio page reads profile content from `src/data/profile.ts` and project content through `src/data/projects.ts`, which imports `src/data/projects.json`. Project detail routes resolve the slug against that shared project data.
 - Admin sign-in verifies a TOTP code in `src/app/api/auth/verify/route.ts` and issues a signed, one-day JWT cookie using `src/lib/auth.ts`. The admin landing page verifies that session server-side.
 - `src/app/api/admin/projects/route.ts` currently implements a session-protected `PUT` that reads and updates `src/data/projects.json` through the GitHub Contents API. It requires `GITHUB_TOKEN`, `GITHUB_OWNER`, and `GITHUB_REPO`. The current project editor does not call this endpoint; its save action is not persistent. Do not treat the admin CRUD flow as complete.
-- No database integration or AI/JD-to-CV regeneration code is currently present. `next.config.ts` has no custom options and there is no `vercel.json`.
+- The session-protected CV regenerator lives in `src/app/admin/cv` and `src/app/api/admin/cv-generate/route.ts`. It uses `OPENAI_API_KEY` or `GEMINI_API_KEY` with standard `fetch`, and falls back to a client-side keyword-matched preview when neither is configured. CV facts come from `src/data/profile.ts` and `src/data/projects.json`; keep generated experience and project claims grounded in those sources.
+- No database integration is currently present. `next.config.ts` has no custom options and there is no `vercel.json`.
 
 ## Repository-specific conventions
 

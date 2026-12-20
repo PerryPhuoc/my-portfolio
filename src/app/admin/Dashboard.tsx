@@ -45,6 +45,10 @@ export default function Dashboard() {
             Projects
           </Link>
 
+          <Link href="/admin/cv" className={styles.navItem}>
+            Tailored CV
+          </Link>
+
           <Link href="/admin/settings" className={styles.navItem}>
             Settings
           </Link>
