@@ -1,61 +1,23 @@
-"use client";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
-import { useState } from "react";
+import { verifySession, SESSION_COOKIE } from "@/lib/auth";
+import AdminPanel from "./AdminPanel";
+import Dashboard from "./Dashboard";
 
-export default function AdminPage() {
-    const [code, setCode] = useState("");
-    const [message, setMessage] = useState("");
-    const [loading, setLoading] = useState(false);
+export default async function AdminPage() {
+  const cookieStore = await cookies();
+  const session = cookieStore.get(SESSION_COOKIE)?.value;
 
-    async function handleVerify() {
-        setLoading(true);
-        setMessage("");
+  if (!session) {
+    return <AdminPanel />;
+  }
 
-        try {
-        const response = await fetch("/api/auth/verify", {
-            method: "POST",
-            headers: {
-            "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ code }),
-        });
+  const authenticated = await verifySession(session);
 
-        const data = await response.json();
+  if (authenticated) {
+    return <Dashboard />;
+  }
 
-        setMessage(data.message);
-        } catch {
-        setMessage("Something went wrong.");
-        } finally {
-        setLoading(false);
-        }
-    }
-
-    return (
-        <main>
-        <h1>Owner Access</h1>
-
-        <p>Enter your 6-digit authenticator code.</p>
-
-        <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
-            value={code}
-            onChange={(event) =>
-            setCode(event.target.value.replace(/\D/g, ""))
-            }
-            placeholder="000000"
-        />
-
-        <button
-            type="button"
-            onClick={handleVerify}
-            disabled={loading || code.length !== 6}
-        >
-            {loading ? "Verifying..." : "Verify"}
-        </button>
-
-        {message && <p>{message}</p>}
-        </main>
-    );
+  return <AdminPanel />;
 }

@@ -1,0 +1,172 @@
+.dashboard {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 220px 1fr;
+  }
+  
+  .sidebar {
+    border-right: 1px solid #e5e5e5;
+    padding: 32px 20px;
+  }
+  
+  .logo {
+    font-size: 20px;
+    font-weight: 800;
+    margin-bottom: 48px;
+  }
+  
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .navItem {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: #666;
+    text-decoration: none;
+    font-size: 14px;
+  }
+  
+  .navItem:hover {
+    background: #f5f5f5;
+    color: #111;
+  }
+  
+  .active {
+    background: #111;
+    color: white;
+  }
+  
+  .main {
+    padding: 48px;
+    max-width: 1200px;
+    width: 100%;
+  }
+  
+  .header {
+    margin-bottom: 48px;
+  }
+  
+  .label {
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: #888;
+    margin-bottom: 8px;
+  }
+  
+  .title {
+    margin: 0;
+    font-size: 36px;
+    line-height: 1.1;
+  }
+  
+  .description {
+    margin-top: 12px;
+    color: #666;
+  }
+  
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 48px;
+  }
+  
+  .card {
+    border: 1px solid #e5e5e5;
+    border-radius: 12px;
+    padding: 24px;
+  }
+  
+  .cardLabel {
+    display: block;
+    color: #888;
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+  
+  .cardValue {
+    font-size: 32px;
+    font-weight: 700;
+  }
+  
+  .section {
+    margin-top: 32px;
+  }
+  
+  .sectionTitle {
+    font-size: 18px;
+    margin-bottom: 16px;
+  }
+  
+  .projectList {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid #e5e5e5;
+  }
+  
+  .project {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 0;
+    border-bottom: 1px solid #e5e5e5;
+  }
+  
+  .projectName {
+    font-weight: 600;
+  }
+  
+  .projectMeta {
+    color: #888;
+    font-size: 13px;
+  }
+  
+  .logout {
+    margin-top: 48px;
+    padding: 10px 14px;
+    border: 1px solid #ddd;
+    background: transparent;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  
+  .logout:hover {
+    background: #f5f5f5;
+  }
+  
+  @media (max-width: 700px) {
+    .dashboard {
+      display: block;
+    }
+  
+    .sidebar {
+      border-right: 0;
+      border-bottom: 1px solid #e5e5e5;
+      padding: 20px;
+    }
+  
+    .logo {
+      margin-bottom: 20px;
+    }
+  
+    .nav {
+      flex-direction: row;
+      overflow-x: auto;
+    }
+  
+    .main {
+      padding: 28px 20px;
+    }
+  
+    .stats {
+      grid-template-columns: 1fr;
+    }
+  
+    .title {
+      font-size: 30px;
+    }
+  }
