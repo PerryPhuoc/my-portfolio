@@ -10,13 +10,13 @@ import {
 import styles from "./dashboard.module.css";
 
 type DashboardProps = {
-  storageStatus: "local" | "github" | "missing";
-  aiStatus: "ready" | "fallback" | "error";
+  aiStatus: "ai" | "local-match";
+  readOnly: boolean;
 };
 
 export default function Dashboard({
-  storageStatus,
   aiStatus,
+  readOnly,
 }: DashboardProps) {
   const currentProjects = useSyncExternalStore(
     subscribeToAdminProjects,
@@ -53,21 +53,9 @@ export default function Dashboard({
             <span className={styles.statIcon}>02</span>
             <span className={styles.statHint}>PERSISTENCE</span>
           </div>
-          <p className={styles.statLabel}>Storage Mode</p>
-          <strong className={styles.statValueSmall}>
-            {storageStatus === "local"
-              ? "Local JSON"
-              : storageStatus === "github"
-                ? "GitHub API"
-                : "Setup required"}
-          </strong>
-          <span className={styles.statFoot}>
-            {storageStatus === "local"
-              ? "Direct src/data/projects.json writes"
-              : storageStatus === "github"
-                ? "Repository writes enabled"
-                : "Add GitHub write credentials"}
-          </span>
+          <p className={styles.statLabel}>Storage</p>
+          <strong className={styles.statValueSmall}>Git-managed JSON</strong>
+          <span className={styles.statFoot}>Edit locally, then push to deploy</span>
         </article>
 
         <article className={styles.statCard}>
@@ -75,20 +63,14 @@ export default function Dashboard({
             <span className={styles.statIcon}>03</span>
             <span className={styles.statHint}>ASSISTANT</span>
           </div>
-          <p className={styles.statLabel}>CV Tool Status</p>
+          <p className={styles.statLabel}>CV Mode</p>
           <strong className={styles.statValueSmall}>
-            {aiStatus === "ready"
-              ? "AI ready"
-              : aiStatus === "error"
-                ? "Check settings"
-                : "Keyword fallback"}
+            {aiStatus === "ai" ? "AI assisted" : "Local Match Mode"}
           </strong>
           <span className={styles.statFoot}>
-            {aiStatus === "ready"
-              ? "Provider credentials configured"
-              : aiStatus === "error"
-                ? "Provider selection is invalid"
-                : "Local matching is available"}
+            {aiStatus === "ai"
+              ? "AI enabled; automatically falls back when unavailable"
+              : "Automatic keyword-based tailoring"}
           </span>
         </article>
       </section>
@@ -101,16 +83,18 @@ export default function Dashboard({
           </div>
         </div>
         <div className={styles.quickActions}>
-          <Link href="/admin/projects/new" className={styles.actionCard}>
-            <span className={styles.actionIcon}>＋</span>
-            <span><strong>New project</strong><small>Add portfolio work</small></span>
-            <span className={styles.actionArrow}>↗</span>
-          </Link>
-          <Link href="/admin/cv" className={styles.actionCard}>
+          <Link href="/admin/cv" className={`${styles.actionCard} ${styles.primaryAction}`}>
             <span className={styles.actionIcon}>✳</span>
-            <span><strong>Tailor a CV</strong><small>Match a job description</small></span>
+            <span><strong>Open CV Generator</strong><small>Tailor your CV to a job description</small></span>
             <span className={styles.actionArrow}>↗</span>
           </Link>
+          {!readOnly && (
+            <Link href="/admin/projects/new" className={styles.actionCard}>
+              <span className={styles.actionIcon}>＋</span>
+              <span><strong>New project</strong><small>Add portfolio work</small></span>
+              <span className={styles.actionArrow}>↗</span>
+            </Link>
+          )}
           <Link href="/" className={styles.actionCard}>
             <span className={styles.actionIcon}>◉</span>
             <span><strong>View portfolio</strong><small>Open the live experience</small></span>
@@ -135,7 +119,7 @@ export default function Dashboard({
             <article className={styles.project} key={project.slug}>
               <div className={styles.projectInfo}>
                 <Link
-                  href={`/admin/projects/${project.slug}`}
+                  href={readOnly ? `/projects/${project.slug}` : `/admin/projects/${project.slug}`}
                   className={styles.projectName}
                 >
                   {project.title}
@@ -149,11 +133,11 @@ export default function Dashboard({
               <div className={styles.projectAside}>
                 <span className={styles.liveStatus}><span />Published</span>
                 <Link
-                  href={`/admin/projects/${project.slug}`}
+                  href={readOnly ? `/projects/${project.slug}` : `/admin/projects/${project.slug}`}
                   className={styles.editLink}
-                  aria-label={`Edit ${project.title}`}
+                  aria-label={`${readOnly ? "View" : "Edit"} ${project.title}`}
                 >
-                  Edit <span aria-hidden="true">↗</span>
+                  {readOnly ? "View" : "Edit"} <span aria-hidden="true">↗</span>
                 </Link>
               </div>
             </article>

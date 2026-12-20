@@ -12,7 +12,11 @@ import styles from "./page.module.css";
 
 type DeleteState = "idle" | "saving" | "saved" | "error";
 
-export default function ProjectsManager() {
+export default function ProjectsManager({
+  readOnly,
+}: {
+  readOnly: boolean;
+}) {
   const currentProjects = useSyncExternalStore(
     subscribeToAdminProjects,
     getAdminProjectsSnapshot,
@@ -79,10 +83,26 @@ export default function ProjectsManager() {
             Manage the work and technologies shown on your portfolio.
           </p>
         </div>
-        <Link href="/admin/projects/new" className={styles.newButton}>
-          <span aria-hidden="true">＋</span> New project
-        </Link>
+        {readOnly ? (
+          <span className={`${styles.newButton} ${styles.disabledButton}`} aria-disabled="true">
+            Projects managed locally
+          </span>
+        ) : (
+          <Link href="/admin/projects/new" className={styles.newButton}>
+            <span aria-hidden="true">＋</span> New project
+          </Link>
+        )}
       </header>
+
+      {readOnly && (
+        <aside className={styles.readOnlyBanner} role="note">
+          <span className={styles.bannerIcon} aria-hidden="true">i</span>
+          <span>
+            <strong>Projects are managed locally via Git.</strong>
+            <small>Edit <code>src/data/projects.json</code> locally, then push your changes to deploy.</small>
+          </span>
+        </aside>
+      )}
 
       <div className={styles.listHeader}>
         <span>{visibleProjects.length} PROJECT{visibleProjects.length === 1 ? "" : "S"}</span>
@@ -114,21 +134,27 @@ export default function ProjectsManager() {
               >
                 View <span aria-hidden="true">↗</span>
               </Link>
-              <Link
-                href={`/admin/projects/${project.slug}`}
-                className={styles.edit}
-              >
-                Edit
-              </Link>
-              <button
-                type="button"
-                className={styles.delete}
-                onClick={() => void handleDelete(project.slug, project.title)}
-                disabled={deleteState === "saving"}
-                aria-label={`Delete ${project.title}`}
-              >
-                {deletingSlug === project.slug ? "Deleting..." : "Delete"}
-              </button>
+              {readOnly ? (
+                <span className={styles.readOnlyLabel}>Read only</span>
+              ) : (
+                <>
+                  <Link
+                    href={`/admin/projects/${project.slug}`}
+                    className={styles.edit}
+                  >
+                    Edit
+                  </Link>
+                  <button
+                    type="button"
+                    className={styles.delete}
+                    onClick={() => void handleDelete(project.slug, project.title)}
+                    disabled={deleteState === "saving"}
+                    aria-label={`Delete ${project.title}`}
+                  >
+                    {deletingSlug === project.slug ? "Deleting..." : "Delete"}
+                  </button>
+                </>
+              )}
             </div>
           </article>
         ))}

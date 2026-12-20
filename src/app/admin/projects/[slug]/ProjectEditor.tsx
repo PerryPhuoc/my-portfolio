@@ -15,11 +15,16 @@ import styles from "./page.module.css";
 type ProjectEditorProps = {
   mode: "create" | "edit";
   slug?: string;
+  readOnly?: boolean;
 };
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
-export default function ProjectEditor({ mode, slug }: ProjectEditorProps) {
+export default function ProjectEditor({
+  mode,
+  slug,
+  readOnly = false,
+}: ProjectEditorProps) {
   const currentProjects = useSyncExternalStore(
     subscribeToAdminProjects,
     getAdminProjectsSnapshot,
@@ -44,6 +49,7 @@ export default function ProjectEditor({ mode, slug }: ProjectEditorProps) {
       key={project?.slug ?? "new-project"}
       mode={mode}
       slug={slug}
+      readOnly={readOnly}
       project={project ?? null}
       currentProjects={currentProjects}
     />
@@ -53,6 +59,7 @@ export default function ProjectEditor({ mode, slug }: ProjectEditorProps) {
 type ProjectEditorFormProps = {
   mode: "create" | "edit";
   slug?: string;
+  readOnly: boolean;
   project: Project | null;
   currentProjects: Project[];
 };
@@ -60,6 +67,7 @@ type ProjectEditorFormProps = {
 function ProjectEditorForm({
   mode,
   slug,
+  readOnly,
   project,
   currentProjects,
 }: ProjectEditorFormProps) {
@@ -265,6 +273,14 @@ function ProjectEditorForm({
         </Link>
       </header>
 
+      {readOnly && (
+        <aside className={styles.readOnlyBanner} role="note">
+          <strong>Projects are managed locally via Git.</strong>
+          <span>Edit <code>src/data/projects.json</code> locally and push the changes to deploy.</span>
+          <Link href="/admin/projects" className={styles.back}>Back to project list</Link>
+        </aside>
+      )}
+
       <form
         className={styles.form}
         onSubmit={(event) => {
@@ -276,6 +292,7 @@ function ProjectEditorForm({
           <label htmlFor="title">Title</label>
           <input
             id="title"
+            disabled={readOnly}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
           />
@@ -285,6 +302,7 @@ function ProjectEditorForm({
           <label htmlFor="slug">Slug</label>
           <input
             id="slug"
+            disabled={readOnly}
             value={slugValue}
             onChange={(event) => setSlugValue(event.target.value)}
           />
@@ -295,6 +313,7 @@ function ProjectEditorForm({
             <label htmlFor="period">Period</label>
             <input
               id="period"
+              disabled={readOnly}
               value={period}
               onChange={(event) => setPeriod(event.target.value)}
             />
@@ -304,6 +323,7 @@ function ProjectEditorForm({
             <label htmlFor="role">Role</label>
             <input
               id="role"
+              disabled={readOnly}
               value={role}
               onChange={(event) => setRole(event.target.value)}
             />
@@ -314,6 +334,7 @@ function ProjectEditorForm({
           <label htmlFor="description">Description</label>
           <textarea
             id="description"
+            disabled={readOnly}
             rows={6}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -324,6 +345,7 @@ function ProjectEditorForm({
           <label htmlFor="technologies">Technologies</label>
           <input
             id="technologies"
+            disabled={readOnly}
             value={technologies}
             onChange={(event) => setTechnologies(event.target.value)}
             placeholder=".NET, React, SQL Server"
@@ -335,6 +357,7 @@ function ProjectEditorForm({
           <label htmlFor="features">Features</label>
           <textarea
             id="features"
+            disabled={readOnly}
             rows={8}
             value={features}
             onChange={(event) => setFeatures(event.target.value)}
@@ -348,6 +371,7 @@ function ProjectEditorForm({
           <input
             id="github"
             type="url"
+            disabled={readOnly}
             value={github}
             onChange={(event) => setGithub(event.target.value)}
             placeholder="https://github.com/..."
@@ -367,7 +391,7 @@ function ProjectEditorForm({
             Preview ↗
           </Link>
 
-          {!isCreating && (
+          {!readOnly && !isCreating && (
             <button
               type="button"
               className={styles.danger}
@@ -381,9 +405,15 @@ function ProjectEditorForm({
           <button
             type="submit"
             className={styles.save}
-            disabled={saveState === "saving"}
+            disabled={readOnly || saveState === "saving"}
           >
-            {saveState === "saving" ? "Saving..." : isCreating ? "Create Project" : "Save Changes"}
+            {readOnly
+              ? "Managed via Git"
+              : saveState === "saving"
+                ? "Saving..."
+                : isCreating
+                  ? "Create Project"
+                  : "Save Changes"}
           </button>
         </div>
 

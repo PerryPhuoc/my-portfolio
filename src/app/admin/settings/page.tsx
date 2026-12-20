@@ -4,17 +4,7 @@ import styles from "./page.module.css";
 export default async function AdminSettingsPage() {
   await requireAdminPage();
 
-  const githubConfigured = Boolean(
-    process.env.GITHUB_TOKEN &&
-      process.env.GITHUB_OWNER &&
-      process.env.GITHUB_REPO,
-  );
-  const storageStatus =
-    process.env.NODE_ENV !== "production"
-      ? "local"
-      : githubConfigured
-        ? "github"
-        : "missing";
+  const isProduction = process.env.NODE_ENV === "production";
   const provider = process.env.AI_PROVIDER?.toLowerCase();
   const openAiConfigured = Boolean(process.env.OPENAI_API_KEY);
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY);
@@ -50,33 +40,20 @@ export default async function AdminSettingsPage() {
         <article className={styles.card}>
           <div className={styles.cardTop}>
             <span className={styles.icon} aria-hidden="true">01</span>
-            <span className={storageStatus === "github" ? styles.badgeOn : styles.badgeOff}>
-              {storageStatus === "github"
-                ? "CONNECTED"
-                : storageStatus === "local"
-                  ? "LOCAL"
-                  : "MISSING CONFIG"}
+            <span className={isProduction ? styles.badgeOff : styles.badgeOn}>
+              {isProduction ? "READ ONLY" : "EDITABLE"}
             </span>
           </div>
           <p className={styles.cardLabel}>Project storage</p>
-          <h2>
-            {storageStatus === "local"
-              ? "Local JSON"
-              : storageStatus === "github"
-                ? "GitHub Contents API"
-                : "GitHub API required"}
-          </h2>
+          <h2>Git-managed JSON</h2>
           <p className={styles.cardDescription}>
-            {storageStatus === "local"
-              ? "Development reads and writes directly to src/data/projects.json on disk."
-              : storageStatus === "github"
-                ? "Production project edits are committed to the configured repository."
-                : "Production project writes need GITHUB_TOKEN, GITHUB_OWNER, and GITHUB_REPO."}
+            {isProduction
+              ? "Production is read-only. Edit src/data/projects.json locally and push through Git."
+              : "Development project edits write directly to src/data/projects.json on disk."}
           </p>
           <div className={styles.envList}>
-            <span>GITHUB_TOKEN</span>
-            <span>GITHUB_OWNER</span>
-            <span>GITHUB_REPO</span>
+            <span>src/data/projects.json</span>
+            <span>{isProduction ? "READ ONLY" : "LOCAL WRITE"}</span>
           </div>
         </article>
 
@@ -110,6 +87,7 @@ export default async function AdminSettingsPage() {
             <span>AI_PROVIDER (optional)</span>
             <span>OPENAI_API_KEY</span>
             <span>GEMINI_API_KEY</span>
+            <span>GEMINI_MODEL (optional)</span>
           </div>
         </article>
       </section>

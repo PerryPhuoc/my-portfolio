@@ -55,6 +55,61 @@
   background: #7dd3fc;
 }
 
+.disabledButton {
+  border-color: var(--border-strong);
+  background: rgba(148, 163, 184, 0.06);
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.readOnlyBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: rgba(56, 189, 248, 0.06);
+  color: #cbd5e1;
+}
+
+.bannerIcon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.readOnlyBanner strong,
+.readOnlyBanner small {
+  display: block;
+}
+
+.readOnlyBanner strong {
+  font-size: 12px;
+}
+
+.readOnlyBanner small {
+  margin-top: 4px;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.readOnlyBanner code,
+.readOnlyLabel {
+  color: #7dd3fc;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10px;
+}
+
 .listHeader {
   display: flex;
   justify-content: space-between;
@@ -214,6 +269,13 @@
   color: #94a3b8;
   font-size: 13px;
   text-align: center;
+}
+
+.readOnlyLabel {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 9px;
+  white-space: nowrap;
 }
 
 .feedback {

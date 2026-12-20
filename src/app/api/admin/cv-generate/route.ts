@@ -7,6 +7,18 @@ import type { Project } from "@/data/projects";
 
 type Provider = "openai" | "gemini";
 
+class ProviderRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly provider: Provider,
+    readonly fallbackToLocal = false,
+  ) {
+    super(message);
+    this.name = "ProviderRequestError";
+  }
+}
+
 type ProjectHighlight = {
   slug: string;
   title: string;
@@ -115,6 +127,12 @@ function getProviderErrorMessage(provider: Provider, status: number) {
   return `${providerName} request failed (HTTP ${status}). Try again later.`;
 }
 
+function isQuotaError(responseBody: string) {
+  return /quota|resource[_ ]exhausted|billing|daily limit|exceeded.{0,30}(limit|quota)/i.test(
+    responseBody,
+  );
+}
+
 async function requestOpenAi(apiKey: string, prompt: string): Promise<string> {
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -138,7 +156,11 @@ async function requestOpenAi(apiKey: string, prompt: string): Promise<string> {
 
   if (!response.ok) {
     console.error("OpenAI CV generation failed:", response.status);
-    throw new Error(getProviderErrorMessage("openai", response.status));
+    throw new ProviderRequestError(
+      getProviderErrorMessage("openai", response.status),
+      response.status,
+      "openai",
+    );
   }
 
   const result: unknown = await response.json();
@@ -158,8 +180,9 @@ async function requestOpenAi(apiKey: string, prompt: string): Promise<string> {
 }
 
 async function requestGemini(apiKey: string, prompt: string): Promise<string> {
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -174,8 +197,19 @@ async function requestGemini(apiKey: string, prompt: string): Promise<string> {
   );
 
   if (!response.ok) {
-    console.error("Gemini CV generation failed:", response.status);
-    throw new Error(getProviderErrorMessage("gemini", response.status));
+    const responseBody = await response.text();
+    console.error("Gemini CV generation failed:", {
+      model,
+      status: response.status,
+      responseBody,
+    });
+    const quotaError = isQuotaError(responseBody);
+    throw new ProviderRequestError(
+      getProviderErrorMessage("gemini", response.status),
+      response.status,
+      "gemini",
+      response.status === 404 || response.status === 429 || quotaError,
+    );
   }
 
   const result: unknown = await response.json();
@@ -357,6 +391,19 @@ export async function POST(request: Request) {
     return NextResponse.json(buildResponse(parseProviderResult(result)));
   } catch (error) {
     console.error("CV generation failed:", error);
+    const shouldFallback =
+      error instanceof ProviderRequestError &&
+      (error.fallbackToLocal ||
+        error.status === 429 ||
+        (error.provider === "gemini" && error.status === 404));
+
+    if (shouldFallback) {
+      return NextResponse.json({
+        mode: "local-match",
+        warning: `Local Match Mode was used. ${error.message}`,
+      });
+    }
+
     return NextResponse.json(
       {
         error:

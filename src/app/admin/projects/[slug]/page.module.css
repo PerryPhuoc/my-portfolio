@@ -39,6 +39,30 @@
   color: #bae6fd;
 }
 
+.readOnlyBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+  margin-bottom: 18px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 9px;
+  padding: 12px 14px;
+  background: rgba(56, 189, 248, 0.06);
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.readOnlyBanner strong {
+  color: #cbd5e1;
+}
+
+.readOnlyBanner code {
+  color: #7dd3fc;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 10px;
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -96,6 +120,12 @@
   outline: none;
   border-color: rgba(56, 189, 248, 0.72);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1);
+}
+
+.field input:disabled,
+.field textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
 }
 
 .row {

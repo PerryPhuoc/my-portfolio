@@ -3,5 +3,10 @@ import ProjectEditor from "../[slug]/ProjectEditor";
 
 export default async function NewProjectPage() {
   await requireAdminPage();
-  return <ProjectEditor mode="create" />;
+  return (
+    <ProjectEditor
+      mode="create"
+      readOnly={process.env.NODE_ENV === "production"}
+    />
+  );
 }

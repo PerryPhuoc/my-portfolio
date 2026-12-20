@@ -3,5 +3,5 @@ import ProjectsManager from "./ProjectsManager";
 
 export default async function AdminProjectsPage() {
   await requireAdminPage();
-  return <ProjectsManager />;
+  return <ProjectsManager readOnly={process.env.NODE_ENV === "production"} />;
 }

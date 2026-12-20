@@ -195,20 +195,24 @@ export default function CvGenerator() {
             code?: string;
             error?: string;
             fallbackAvailable?: boolean;
+            mode?: string;
+            warning?: string;
           };
 
       if (!response.ok) {
-        if (
-          response.status === 400 &&
+        const shouldUseFallback =
           "code" in result &&
-          result.code === "AI_PROVIDER_NOT_CONFIGURED"
-        ) {
+          (result.code === "AI_PROVIDER_NOT_CONFIGURED" ||
+            (response.status === 429 && result.code === "AI_RATE_LIMITED"));
+
+        if (shouldUseFallback) {
           setCv(createFallbackPreview(jobDescription));
           setIsFallback(true);
-          setMessage(
-            result.error ??
-              "Set OPENAI_API_KEY or GEMINI_API_KEY on the server to enable AI generation.",
-          );
+          const reason =
+            result.code === "AI_RATE_LIMITED"
+              ? "The AI provider is rate-limited."
+              : result.error ?? "AI is not configured.";
+          setMessage(`Local Match Mode was used. ${reason}`);
           setState("ready");
           return;
         }
@@ -218,6 +222,18 @@ export default function CvGenerator() {
             ? result.error
             : "Could not generate the tailored CV.",
         );
+      }
+
+      if ("mode" in result && result.mode === "local-match") {
+        setCv(createFallbackPreview(jobDescription));
+        setIsFallback(true);
+        setMessage(
+          typeof result.warning === "string"
+            ? result.warning
+            : "Local Match Mode was used because AI generation was unavailable.",
+        );
+        setState("ready");
+        return;
       }
 
       if (
@@ -302,6 +318,7 @@ export default function CvGenerator() {
         </p>
         {message && (
           <p className={isFallback ? styles.notice : styles.error} role="status">
+            {isFallback && <strong>Local Match Mode used</strong>}
             {message}
           </p>
         )}

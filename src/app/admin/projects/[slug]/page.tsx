@@ -13,5 +13,11 @@ export default async function Page({
   await requireAdminPage();
   const { slug } = await params;
 
-  return <ProjectEditor mode="edit" slug={slug} />;
+  return (
+    <ProjectEditor
+      mode="edit"
+      slug={slug}
+      readOnly={process.env.NODE_ENV === "production"}
+    />
+  );
 }

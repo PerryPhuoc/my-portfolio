@@ -204,9 +204,16 @@
 }
 
 .notice {
+  display: grid;
+  gap: 3px;
   border: 1px solid rgba(250, 204, 21, 0.18);
   background: rgba(250, 204, 21, 0.05);
   color: #fde68a;
+}
+
+.notice strong {
+  color: #fef3c7;
+  font-size: 11px;
 }
 
 .copyMessage {
