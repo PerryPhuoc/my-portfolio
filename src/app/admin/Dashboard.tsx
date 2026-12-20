@@ -1,9 +1,21 @@
 "use client";
 
-import { projects } from "@/data/projects";
+import Link from "next/link";
+import { useSyncExternalStore } from "react";
+import {
+  getAdminProjectsSnapshot,
+  getDefaultAdminProjectsSnapshot,
+  subscribeToAdminProjects,
+} from "@/lib/admin-projects-storage";
 import styles from "./dashboard.module.css";
 
 export default function Dashboard() {
+  const currentProjects = useSyncExternalStore(
+    subscribeToAdminProjects,
+    getAdminProjectsSnapshot,
+    getDefaultAdminProjectsSnapshot,
+  );
+
   async function handleLogout() {
     await fetch("/api/auth/logout", {
       method: "POST",
@@ -18,24 +30,24 @@ export default function Dashboard() {
         <div className={styles.logo}>PVP.</div>
 
         <nav className={styles.nav}>
-          <a
+          <Link
             href="/admin"
             className={`${styles.navItem} ${styles.active}`}
           >
             Dashboard
-          </a>
+          </Link>
 
-          <a href="/admin/profile" className={styles.navItem}>
+          <Link href="/admin/profile" className={styles.navItem}>
             Profile
-          </a>
+          </Link>
 
-          <a href="/admin/projects" className={styles.navItem}>
+          <Link href="/admin/projects" className={styles.navItem}>
             Projects
-          </a>
+          </Link>
 
-          <a href="/admin/settings" className={styles.navItem}>
+          <Link href="/admin/settings" className={styles.navItem}>
             Settings
-          </a>
+          </Link>
         </nav>
 
         <button
@@ -67,7 +79,7 @@ export default function Dashboard() {
             </span>
 
             <strong className={styles.cardValue}>
-              {projects.length}
+              {currentProjects.length}
             </strong>
           </div>
 
@@ -98,14 +110,17 @@ export default function Dashboard() {
           </h2>
 
           <div className={styles.projectList}>
-            {projects.map((project) => (
+            {currentProjects.map((project) => (
               <div
                 className={styles.project}
-                key={project.title}
+                key={project.slug}
               >
-                <span className={styles.projectName}>
+                <Link
+                  href={`/admin/projects/${project.slug}`}
+                  className={styles.projectName}
+                >
                   {project.title}
-                </span>
+                </Link>
 
                 <span className={styles.projectMeta}>
                   {project.technologies?.join(" · ") ?? "Project"}

@@ -11,5 +11,5 @@ export default async function Page({
 }: PageProps) {
   const { slug } = await params;
 
-  return <ProjectEditor slug={slug} />;
+  return <ProjectEditor mode="edit" slug={slug} />;
 }

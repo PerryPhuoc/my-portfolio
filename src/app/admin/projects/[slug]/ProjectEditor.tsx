@@ -1,308 +1,420 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { projects } from "@/data/projects";
+import { useRouter } from "next/navigation";
+import type { Project } from "@/data/projects";
+import {
+  getAdminProjectsSnapshot,
+  getDefaultAdminProjectsSnapshot,
+  setAdminProjects,
+  subscribeToAdminProjects,
+} from "@/lib/admin-projects-storage";
 import styles from "./page.module.css";
 
 type ProjectEditorProps = {
-slug: string;
+  mode: "create" | "edit";
+  slug?: string;
 };
 
+type SaveState = "idle" | "saving" | "saved" | "error";
 
-export default function ProjectEditor({
-slug,
-}: ProjectEditorProps) {
-const project = projects.find(
-    (item) => item.slug === slug
-);
+export default function ProjectEditor({ mode, slug }: ProjectEditorProps) {
+  const currentProjects = useSyncExternalStore(
+    subscribeToAdminProjects,
+    getAdminProjectsSnapshot,
+    getDefaultAdminProjectsSnapshot,
+  );
+  const project =
+    mode === "edit" ? currentProjects.find((item) => item.slug === slug) : null;
 
-if (!project) {
+  if (mode === "edit" && !project) {
     return (
-    <main className={styles.page}>
+      <main className={styles.page}>
         <h1>Project not found.</h1>
-
-        <Link href="/admin/projects">
-        ← Back to Projects
+        <Link href="/admin/projects" className={styles.back}>
+          ← Back to Projects
         </Link>
-    </main>
+      </main>
     );
+  }
+
+  return (
+    <ProjectEditorForm
+      key={project?.slug ?? "new-project"}
+      mode={mode}
+      slug={slug}
+      project={project ?? null}
+      currentProjects={currentProjects}
+    />
+  );
 }
 
-const [title, setTitle] = useState(project.title);
-const [slugValue, setSlugValue] = useState(project.slug);
-const [period, setPeriod] = useState(project.period);
-const [role, setRole] = useState(project.role);
-const [description, setDescription] = useState(
-    project.description
-);
-const [technologies, setTechnologies] = useState(
-    project.technologies.join(", ")
-);
-const [features, setFeatures] = useState(
-    project.features.join("\n")
-);
-const [github, setGithub] = useState(
-    project.github ?? ""
-);
-const [error, setError] = useState("");
+type ProjectEditorFormProps = {
+  mode: "create" | "edit";
+  slug?: string;
+  project: Project | null;
+  currentProjects: Project[];
+};
 
-function handleSave() {
+function ProjectEditorForm({
+  mode,
+  slug,
+  project,
+  currentProjects,
+}: ProjectEditorFormProps) {
+  const router = useRouter();
+  const [isCreating, setIsCreating] = useState(mode === "create");
+  const [currentSlug, setCurrentSlug] = useState(project?.slug ?? slug ?? "");
+  const [isDeleted, setIsDeleted] = useState(false);
+  const [title, setTitle] = useState(project?.title ?? "");
+  const [slugValue, setSlugValue] = useState(project?.slug ?? "");
+  const [period, setPeriod] = useState(project?.period ?? "");
+  const [role, setRole] = useState(project?.role ?? "");
+  const [description, setDescription] = useState(project?.description ?? "");
+  const [technologies, setTechnologies] = useState(
+    project?.technologies.join(", ") ?? "",
+  );
+  const [features, setFeatures] = useState(project?.features.join("\n") ?? "");
+  const [github, setGithub] = useState(project?.github ?? "");
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [error, setError] = useState("");
+
+  function showError(message: string) {
+    setError(message);
+    setSaveState("error");
+  }
+
+  async function handleSave() {
     const technologyList = technologies
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean);
-
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
     const featureList = features
-        .split("\n")
-        .map((item) => item.trim())
-        .filter(Boolean);
+      .split("\n")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const normalizedSlug = slugValue.trim();
 
-    if (!title.trim()) {
-        setError("Title is required.");
-        return;
-    }
-
-    if (!slugValue.trim()) {
-        setError("Slug is required.");
-        return;
-    }
-
-    if (!period.trim()) {
-        setError("Period is required.");
-        return;
-    }
-
-    if (!role.trim()) {
-        setError("Role is required.");
-        return;
-    }
-
-    if (!description.trim()) {
-        setError("Description is required.");
-        return;
-    }
-
+    if (!title.trim()) return showError("Title is required.");
+    if (!normalizedSlug) return showError("Slug is required.");
+    if (!period.trim()) return showError("Period is required.");
+    if (!role.trim()) return showError("Role is required.");
+    if (!description.trim()) return showError("Description is required.");
     if (technologyList.length === 0) {
-        setError("At least one technology is required.");
-        return;
+      return showError("At least one technology is required.");
+    }
+    if (featureList.length === 0) {
+      return showError("At least one feature is required.");
     }
 
-    if (featureList.length === 0) {
-        setError("At least one feature is required.");
-        return;
+    if (
+      currentProjects.some(
+        (project) =>
+          project.slug === normalizedSlug &&
+          (isCreating || project.slug !== currentSlug),
+      )
+    ) {
+      return showError("A project with this slug already exists.");
     }
 
     if (github.trim()) {
-        try {
-            const url = new URL(github.trim());
-
-            if (
-                url.protocol !== "https:" ||
-                url.hostname !== "github.com"
-            ) {
-                setError("GitHub URL must be a valid HTTPS GitHub URL.");
-                return;
-            }
-        } catch {
-            setError("GitHub URL is invalid.");
-            return;
+      try {
+        const url = new URL(github.trim());
+        if (url.protocol !== "https:" || url.hostname !== "github.com") {
+          return showError("GitHub URL must be a valid HTTPS GitHub URL.");
         }
+      } catch {
+        return showError("GitHub URL is invalid.");
+      }
+    }
+
+    const project: Project = {
+      title: title.trim(),
+      slug: normalizedSlug,
+      period: period.trim(),
+      role: role.trim(),
+      description: description.trim(),
+      technologies: technologyList,
+      features: featureList,
+      ...(github.trim() ? { github: github.trim() } : {}),
+    };
+
+    setError("");
+    setSaveState("saving");
+
+    try {
+      const response = await fetch("/api/admin/projects", {
+        method: isCreating ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isCreating ? project : { ...project, originalSlug: currentSlug },
+        ),
+      });
+
+      if (!response.ok) {
+        const result = (await response.json()) as { error?: unknown };
+        throw new Error(
+          typeof result.error === "string"
+            ? result.error
+            : "Could not save the project.",
+        );
+      }
+
+      const nextProjects = isCreating
+        ? [...currentProjects, project]
+        : currentProjects.map((item) =>
+            item.slug === currentSlug ? project : item,
+          );
+      setAdminProjects(nextProjects);
+      setCurrentSlug(project.slug);
+      setIsCreating(false);
+      setSaveState("saved");
+      if (project.slug !== currentSlug || mode === "create") {
+        router.replace(`/admin/projects/${project.slug}`);
+      }
+    } catch (saveError) {
+      showError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Could not save the project.",
+      );
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) {
+      return;
     }
 
     setError("");
+    setSaveState("saving");
 
-    const updatedProject = {
-        title: title.trim(),
-        slug: slugValue.trim(),
-        period: period.trim(),
-        role: role.trim(),
-        description: description.trim(),
-        technologies: technologyList,
-        features: featureList,
-        github: github.trim() || undefined,
-    };
+    try {
+      const response = await fetch("/api/admin/projects", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: currentSlug }),
+      });
 
-    console.log("Project update:", updatedProject);
+      if (!response.ok) {
+        const result = (await response.json()) as { error?: unknown };
+        throw new Error(
+          typeof result.error === "string"
+            ? result.error
+            : "Could not delete the project.",
+        );
+      }
 
-    alert(
-        "Project changes prepared. Persistence will be added later."
-    );
-}
+      const nextProjects = currentProjects.filter(
+        (project) => project.slug !== currentSlug,
+      );
+      setAdminProjects(nextProjects);
+      setSaveState("saved");
+      setIsDeleted(true);
+    } catch (deleteError) {
+      showError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Could not delete the project.",
+      );
+    }
+  }
 
-return (
-    <main className={styles.page}>
-    <header className={styles.header}>
-        <div>
-        <p className={styles.label}>
-            ADMIN — PROJECT EDITOR
+  if (isDeleted) {
+    return (
+      <main className={styles.page}>
+        <h1>Project deleted.</h1>
+        <p className={styles.saveStatus} role="status">
+          <span className={`${styles.statusIcon} ${styles.statusSaved}`} aria-hidden="true">
+            ✓
+          </span>
+          Saved
         </p>
+        <Link href="/admin/projects" className={styles.back}>
+          ← Back to Projects
+        </Link>
+      </main>
+    );
+  }
 
-        <h1>Edit Project</h1>
+  const projectExists =
+    isCreating || currentProjects.some((item) => item.slug === currentSlug);
+
+  if (!projectExists) {
+    return (
+      <main className={styles.page}>
+        <h1>Project not found.</h1>
+        <Link href="/admin/projects" className={styles.back}>
+          ← Back to Projects
+        </Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <div>
+          <p className={styles.label}>ADMIN — PROJECT EDITOR</p>
+          <h1>{isCreating ? "New Project" : "Edit Project"}</h1>
         </div>
 
-        <Link
-        href="/admin/projects"
-        className={styles.back}
-        >
-        ← Back to Projects
+        <Link href="/admin/projects" className={styles.back}>
+          ← Back to Projects
         </Link>
-    </header>
+      </header>
 
-    <form
+      <form
         className={styles.form}
         onSubmit={(event) => {
-        event.preventDefault();
-        handleSave();
+          event.preventDefault();
+          void handleSave();
         }}
-    >
-        
-    {error && (<div className={styles.error}>{error}</div>)}
-
+      >
         <div className={styles.field}>
-        <label htmlFor="title">Title</label>
-
-        <input
+          <label htmlFor="title">Title</label>
+          <input
             id="title"
             value={title}
-            onChange={(event) =>
-            setTitle(event.target.value)
-            }
-        />
+            onChange={(event) => setTitle(event.target.value)}
+          />
         </div>
 
         <div className={styles.field}>
-        <label htmlFor="slug">Slug</label>
-
-        <input
+          <label htmlFor="slug">Slug</label>
+          <input
             id="slug"
             value={slugValue}
-            onChange={(event) =>
-            setSlugValue(event.target.value)
-            }
-        />
+            onChange={(event) => setSlugValue(event.target.value)}
+          />
         </div>
 
         <div className={styles.row}>
-        <div className={styles.field}>
+          <div className={styles.field}>
             <label htmlFor="period">Period</label>
-
             <input
-            id="period"
-            value={period}
-            onChange={(event) =>
-                setPeriod(event.target.value)
-            }
+              id="period"
+              value={period}
+              onChange={(event) => setPeriod(event.target.value)}
             />
-        </div>
+          </div>
 
-        <div className={styles.field}>
+          <div className={styles.field}>
             <label htmlFor="role">Role</label>
-
             <input
-            id="role"
-            value={role}
-            onChange={(event) =>
-                setRole(event.target.value)
-            }
+              id="role"
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
             />
-        </div>
+          </div>
         </div>
 
         <div className={styles.field}>
-        <label htmlFor="description">
-            Description
-        </label>
-
-        <textarea
+          <label htmlFor="description">Description</label>
+          <textarea
             id="description"
             rows={6}
             value={description}
-            onChange={(event) =>
-            setDescription(event.target.value)
-            }
-        />
+            onChange={(event) => setDescription(event.target.value)}
+          />
         </div>
 
         <div className={styles.field}>
-        <label htmlFor="technologies">
-            Technologies
-        </label>
-
-        <input
+          <label htmlFor="technologies">Technologies</label>
+          <input
             id="technologies"
             value={technologies}
-            onChange={(event) =>
-            setTechnologies(event.target.value)
-            }
+            onChange={(event) => setTechnologies(event.target.value)}
             placeholder=".NET, React, SQL Server"
-        />
-
-        <span className={styles.hint}>
-            Separate technologies with commas.
-        </span>
+          />
+          <span className={styles.hint}>Separate technologies with commas.</span>
         </div>
 
         <div className={styles.field}>
-        <label htmlFor="features">
-            Features
-        </label>
-
-        <textarea
+          <label htmlFor="features">Features</label>
+          <textarea
             id="features"
             rows={8}
             value={features}
-            onChange={(event) =>
-            setFeatures(event.target.value)
-            }
+            onChange={(event) => setFeatures(event.target.value)}
             placeholder="One feature per line"
-        />
-
-        <span className={styles.hint}>
-            Enter one feature on each line.
-        </span>
+          />
+          <span className={styles.hint}>Enter one feature on each line.</span>
         </div>
 
         <div className={styles.field}>
-        <label htmlFor="github">
-            GitHub URL
-        </label>
-
-        <input
+          <label htmlFor="github">GitHub URL</label>
+          <input
             id="github"
             type="url"
             value={github}
-            onChange={(event) =>
-            setGithub(event.target.value)
-            }
+            onChange={(event) => setGithub(event.target.value)}
             placeholder="https://github.com/..."
-        />
+          />
         </div>
 
         <div className={styles.actions}>
-        <Link
-            href="/admin/projects"
-            className={styles.cancel}
-        >
+          <Link href="/admin/projects" className={styles.cancel}>
             Cancel
-        </Link>
+          </Link>
 
-        <Link
+          <Link
             href={`/projects/${slugValue}`}
             target="_blank"
             className={styles.preview}
-        >
+          >
             Preview ↗
-        </Link>
+          </Link>
 
-        <button
+          {!isCreating && (
+            <button
+              type="button"
+              className={styles.danger}
+              onClick={() => void handleDelete()}
+              disabled={saveState === "saving"}
+            >
+              Delete
+            </button>
+          )}
+
+          <button
             type="submit"
             className={styles.save}
-        >
-            Save Changes
-        </button>
+            disabled={saveState === "saving"}
+          >
+            {saveState === "saving" ? "Saving..." : isCreating ? "Create Project" : "Save Changes"}
+          </button>
         </div>
-    </form>
+
+        {saveState !== "idle" && (
+          <p
+            className={`${styles.saveStatus} ${
+              saveState === "error" ? styles.statusError : ""
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              className={`${styles.statusIcon} ${
+                saveState === "saving"
+                  ? styles.statusSaving
+                  : saveState === "saved"
+                    ? styles.statusSaved
+                    : styles.statusError
+              }`}
+              aria-hidden="true"
+            >
+              {saveState === "saving" ? "…" : saveState === "saved" ? "✓" : "!"}
+            </span>
+            {saveState === "saving"
+              ? "Saving"
+              : saveState === "saved"
+                ? "Saved"
+                : `Error: ${error}`}
+          </p>
+        )}
+      </form>
     </main>
-);
+  );
 }

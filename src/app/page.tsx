@@ -97,7 +97,7 @@ export default function Home() {
       <section id="experience" className={styles.section}>
         <p className={styles.sectionLabel}>03 — EXPERIENCE</p>
 
-        <h2>Where I've worked.</h2>
+        <h2>Where I&apos;ve worked.</h2>
 
         <div className={styles.experience}>
           {profile.experience.map((experience) => (
@@ -169,7 +169,7 @@ export default function Home() {
       <section id="contact" className={styles.section}>
         <p className={styles.sectionLabel}>06 — CONTACT</p>
 
-        <h2>Let's build something.</h2>
+        <h2>Let&apos;s build something.</h2>
 
         <a href="mailto:phuocpham5104@gmail.com">
           phuocpham5104@gmail.com

@@ -1,199 +1,451 @@
-import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import {
-  verifySession,
-  SESSION_COOKIE,
-} from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { verifySession, SESSION_COOKIE } from "@/lib/auth";
+import type { Project } from "@/data/projects";
 
 const GITHUB_API = "https://api.github.com";
 const PROJECTS_PATH = "src/data/projects.json";
 
-export async function PUT(request: Request) {
+type GitHubFile = {
+  content: string;
+  sha: string;
+};
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isProject(value: unknown): value is Project {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const project = value as Record<string, unknown>;
+
+  return (
+    typeof project.title === "string" &&
+    typeof project.slug === "string" &&
+    typeof project.period === "string" &&
+    typeof project.role === "string" &&
+    typeof project.description === "string" &&
+    isStringArray(project.technologies) &&
+    isStringArray(project.features) &&
+    (project.github === undefined || typeof project.github === "string")
+  );
+}
+
+function normalizeProject(value: unknown): Project | null {
+  if (!isProject(value)) {
+    return null;
+  }
+
+  const project: Project = {
+    title: value.title.trim(),
+    slug: value.slug.trim(),
+    period: value.period.trim(),
+    role: value.role.trim(),
+    description: value.description.trim(),
+    technologies: value.technologies.map((item) => item.trim()).filter(Boolean),
+    features: value.features.map((item) => item.trim()).filter(Boolean),
+  };
+
+  if (value.github?.trim()) {
+    project.github = value.github.trim();
+  }
+
+  if (
+    !project.title ||
+    !project.slug ||
+    !project.period ||
+    !project.role ||
+    !project.description ||
+    project.technologies.length === 0 ||
+    project.features.length === 0
+  ) {
+    return null;
+  }
+
+  return project;
+}
+
+async function requireAdmin() {
+  const cookieStore = await cookies();
+  const sessionToken = cookieStore.get(SESSION_COOKIE)?.value;
+
+  if (!sessionToken || !(await verifySession(sessionToken))) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+
+  return null;
+}
+
+function getGitHubConfig() {
+  const token = process.env.GITHUB_TOKEN;
+  const owner = process.env.GITHUB_OWNER;
+  const repo = process.env.GITHUB_REPO;
+
+  if (!token || !owner || !repo) {
+    return null;
+  }
+
+  return { token, owner, repo };
+}
+
+function githubHeaders(token: string) {
+  return {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${token}`,
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+}
+
+function fileUrl(owner: string, repo: string) {
+  return `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${PROJECTS_PATH}`;
+}
+
+async function readProjects(owner: string, repo: string, token: string) {
+  let response: Response;
+
   try {
-    // 1. Verify admin session
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get(SESSION_COOKIE)?.value;
+    response = await fetch(fileUrl(owner, repo), {
+      headers: githubHeaders(token),
+      cache: "no-store",
+    });
+  } catch (error) {
+    console.error("GitHub projects read request failed:", error);
+    return {
+      error: NextResponse.json(
+        { error: "Could not connect to GitHub to read projects." },
+        { status: 502 },
+      ),
+    };
+  }
 
-    if (!sessionToken) {
-    return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-    );
+  if (!response.ok) {
+    if (response.status === 404) {
+      return {
+        error: NextResponse.json(
+          { error: "The projects file was not found in the configured GitHub repository." },
+          { status: 502 },
+        ),
+      };
     }
 
-    const authenticated = await verifySession(sessionToken);
+    console.error("GitHub projects read failed:", response.status);
+    return {
+      error: NextResponse.json(
+        { error: "Could not read projects from GitHub." },
+        { status: 502 },
+      ),
+    };
+  }
 
-    if (!authenticated) {
-    return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-    );
-    }
+  const file = (await response.json()) as GitHubFile;
 
-    // 2. Verify GitHub configuration
-    const token = process.env.GITHUB_TOKEN;
-    const owner = process.env.GITHUB_OWNER;
-    const repo = process.env.GITHUB_REPO;
-
-    if (!token || !owner || !repo) {
-      return NextResponse.json(
-        { error: "GitHub configuration is missing." },
-        { status: 500 }
-      );
-    }
-
-    // 3. Receive project data
-    const body = await request.json();
-
-    const {
-      title,
-      slug,
-      period,
-      role,
-      description,
-      technologies,
-      features,
-      github,
-    } = body;
-
-    // 4. Basic server-side validation
-    if (
-      typeof title !== "string" ||
-      typeof slug !== "string" ||
-      typeof period !== "string" ||
-      typeof role !== "string" ||
-      typeof description !== "string" ||
-      !Array.isArray(technologies) ||
-      !Array.isArray(features)
-    ) {
-      return NextResponse.json(
-        { error: "Invalid project data." },
-        { status: 400 }
-      );
-    }
-
-    // 5. Read current projects.json from GitHub
-    const fileResponse = await fetch(
-      `${GITHUB_API}/repos/${owner}/${repo}/contents/${PROJECTS_PATH}`,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
-          "X-GitHub-Api-Version": "2026-03-10",
-        },
-        cache: "no-store",
-      }
+  try {
+    const projects: unknown = JSON.parse(
+      Buffer.from(file.content, "base64").toString("utf-8"),
     );
 
-    if (!fileResponse.ok) {
-      const error = await fileResponse.text();
-
-      console.error("GitHub read error:", error);
-
-      return NextResponse.json(
-        { error: "Failed to read projects from GitHub." },
-        { status: 502 }
-      );
+    if (!Array.isArray(projects) || !projects.every(isProject)) {
+      return {
+        error: NextResponse.json(
+          { error: "The projects file contains invalid project data." },
+          { status: 500 },
+        ),
+      };
     }
 
-    const file = await fileResponse.json();
+    return { projects, sha: file.sha };
+  } catch {
+    return {
+      error: NextResponse.json(
+        { error: "The projects file contains invalid JSON." },
+        { status: 500 },
+      ),
+    };
+  }
+}
 
-    // GitHub returns Base64 content
-    const currentContent = Buffer.from(
-      file.content,
-      "base64"
-    ).toString("utf-8");
+async function writeProjects(
+  owner: string,
+  repo: string,
+  token: string,
+  projects: Project[],
+  sha: string,
+  message: string,
+) {
+  const content = Buffer.from(
+    `${JSON.stringify(projects, null, 2)}\n`,
+    "utf-8",
+  ).toString("base64");
+  let response: Response;
 
-    const currentProjects = JSON.parse(currentContent);
+  try {
+    response = await fetch(fileUrl(owner, repo), {
+      method: "PUT",
+      headers: {
+        ...githubHeaders(token),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ message, content, sha }),
+    });
+  } catch (error) {
+    console.error("GitHub projects write request failed:", error);
+    return {
+      error: NextResponse.json(
+        { error: "Could not connect to GitHub to save the projects file." },
+        { status: 502 },
+      ),
+    };
+  }
 
-    if (!Array.isArray(currentProjects)) {
-      return NextResponse.json(
-        { error: "projects.json does not contain an array." },
-        { status: 500 }
-      );
-    }
-
-    // 6. Find project
-    const projectIndex = currentProjects.findIndex(
-      (project) => project.slug === slug
-    );
-
-    if (projectIndex === -1) {
-      return NextResponse.json(
-        { error: "Project not found." },
-        { status: 404 }
-      );
-    }
-
-    // 7. Update project
-    currentProjects[projectIndex] = {
-      title: title.trim(),
-      slug: slug.trim(),
-      period: period.trim(),
-      role: role.trim(),
-      description: description.trim(),
-      technologies,
-      features,
-      ...(typeof github === "string" && github.trim()
-        ? { github: github.trim() }
-        : {}),
+  if (response.ok) {
+    const result = (await response.json()) as {
+      commit?: { html_url?: string };
     };
 
-    // 8. Convert updated JSON to Base64
-    const updatedContent = JSON.stringify(
-      currentProjects,
-      null,
-      2
-    ) + "\n";
+    return { commit: result.commit?.html_url ?? null };
+  }
 
-    const encodedContent = Buffer.from(
-      updatedContent,
-      "utf-8"
-    ).toString("base64");
+  if (response.status === 409 || response.status === 422) {
+    return {
+      error: NextResponse.json(
+        { error: "Projects changed on GitHub. Refresh the list and try again." },
+        { status: 409 },
+      ),
+    };
+  }
 
-    // 9. Commit the change to GitHub
-    const updateResponse = await fetch(
-      `${GITHUB_API}/repos/${owner}/${repo}/contents/${PROJECTS_PATH}`,
-      {
-        method: "PUT",
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
-          "X-GitHub-Api-Version": "2026-03-10",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: `Update project: ${title.trim()}`,
-          content: encodedContent,
-          sha: file.sha,
-        }),
-      }
-    );
+  console.error("GitHub projects write failed:", response.status);
+  return {
+    error: NextResponse.json(
+      { error: "GitHub could not save the projects file." },
+      { status: 502 },
+    ),
+  };
+}
 
-    if (!updateResponse.ok) {
-      const error = await updateResponse.text();
+async function getRequestContext() {
+  const unauthorized = await requireAdmin();
 
-      console.error("GitHub update error:", error);
+  if (unauthorized) {
+    return { error: unauthorized };
+  }
 
+  const config = getGitHubConfig();
+
+  if (!config) {
+    return {
+      error: NextResponse.json(
+        { error: "GitHub configuration is missing." },
+        { status: 500 },
+      ),
+    };
+  }
+
+  return { config };
+}
+
+export async function POST(request: Request) {
+  try {
+    const context = await getRequestContext();
+    if ("error" in context) return context.error;
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
       return NextResponse.json(
-        { error: "Failed to update projects on GitHub." },
-        { status: 502 }
+        { error: "Request body must be valid JSON." },
+        { status: 400 },
       );
     }
 
-    const result = await updateResponse.json();
+    const project = normalizeProject(body);
+    if (!project) {
+      return NextResponse.json({ error: "Invalid project data." }, { status: 400 });
+    }
+
+    const current = await readProjects(
+      context.config.owner,
+      context.config.repo,
+      context.config.token,
+    );
+    if ("error" in current) return current.error;
+
+    if (current.projects.some((item) => item.slug === project.slug)) {
+      return NextResponse.json(
+        { error: "A project with this slug already exists." },
+        { status: 409 },
+      );
+    }
+
+    const result = await writeProjects(
+      context.config.owner,
+      context.config.repo,
+      context.config.token,
+      [...current.projects, project],
+      current.sha,
+      `Add project: ${project.title}`,
+    );
+
+    if ("error" in result) return result.error;
 
     return NextResponse.json({
       success: true,
-      message: "Project updated successfully.",
-      commit: result.commit?.html_url ?? null,
+      project,
+      commit: result.commit,
     });
   } catch (error) {
-    console.error("Project update error:", error);
-
+    console.error("Project creation failed:", error);
     return NextResponse.json(
-      { error: "Internal server error." },
-      { status: 500 }
+      { error: "Could not create the project." },
+      { status: 500 },
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const context = await getRequestContext();
+    if ("error" in context) return context.error;
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Request body must be valid JSON." },
+        { status: 400 },
+      );
+    }
+
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid project data." }, { status: 400 });
+    }
+
+    const input = body as Record<string, unknown>;
+    const originalSlug =
+      typeof input.originalSlug === "string" ? input.originalSlug.trim() : "";
+    const project = normalizeProject(input);
+
+    if (!originalSlug || !project) {
+      return NextResponse.json(
+        { error: "An original slug and valid project data are required." },
+        { status: 400 },
+      );
+    }
+
+    const current = await readProjects(
+      context.config.owner,
+      context.config.repo,
+      context.config.token,
+    );
+    if ("error" in current) return current.error;
+
+    const projectIndex = current.projects.findIndex(
+      (item) => item.slug === originalSlug,
+    );
+    if (projectIndex === -1) {
+      return NextResponse.json({ error: "Project not found." }, { status: 404 });
+    }
+
+    if (
+      current.projects.some(
+        (item, index) => index !== projectIndex && item.slug === project.slug,
+      )
+    ) {
+      return NextResponse.json(
+        { error: "A project with this slug already exists." },
+        { status: 409 },
+      );
+    }
+
+    const updatedProjects = [...current.projects];
+    updatedProjects[projectIndex] = project;
+    const result = await writeProjects(
+      context.config.owner,
+      context.config.repo,
+      context.config.token,
+      updatedProjects,
+      current.sha,
+      `Update project: ${project.title}`,
+    );
+
+    if ("error" in result) return result.error;
+
+    return NextResponse.json({
+      success: true,
+      project,
+      commit: result.commit,
+    });
+  } catch (error) {
+    console.error("Project update failed:", error);
+    return NextResponse.json(
+      { error: "Could not update the project." },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const context = await getRequestContext();
+    if ("error" in context) return context.error;
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Request body must be valid JSON." },
+        { status: 400 },
+      );
+    }
+
+    const slug =
+      body && typeof body === "object" && "slug" in body &&
+      typeof body.slug === "string"
+        ? body.slug.trim()
+        : "";
+    if (!slug) {
+      return NextResponse.json({ error: "A project slug is required." }, { status: 400 });
+    }
+
+    const current = await readProjects(
+      context.config.owner,
+      context.config.repo,
+      context.config.token,
+    );
+    if ("error" in current) return current.error;
+
+    const updatedProjects = current.projects.filter((item) => item.slug !== slug);
+    if (updatedProjects.length === current.projects.length) {
+      return NextResponse.json({ error: "Project not found." }, { status: 404 });
+    }
+
+    const result = await writeProjects(
+      context.config.owner,
+      context.config.repo,
+      context.config.token,
+      updatedProjects,
+      current.sha,
+      `Delete project: ${slug}`,
+    );
+
+    if ("error" in result) return result.error;
+
+    return NextResponse.json({
+      success: true,
+      slug,
+      commit: result.commit,
+    });
+  } catch (error) {
+    console.error("Project deletion failed:", error);
+    return NextResponse.json(
+      { error: "Could not delete the project." },
+      { status: 500 },
     );
   }
 }
