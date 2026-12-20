@@ -1,12 +1,13 @@
 import { SignJWT, jwtVerify } from "jose";
 
 const SESSION_COOKIE = "pvp_admin_session";
+const SESSION_SECRET_ENV = "PORTFOLIO_SESSION_SECRET";
 
 function getSessionSecret() {
-  const secret = process.env.PORTFOLIO_SESSION_SECRET;
+  const secret = process.env[SESSION_SECRET_ENV];
 
   if (!secret) {
-    throw new Error("PORTFOLIO_SESSION_SECRET is not configured.");
+    throw new Error(`${SESSION_SECRET_ENV} is not configured.`);
   }
 
   return new TextEncoder().encode(secret);
@@ -35,4 +36,4 @@ export async function verifySession(token: string) {
   }
 }
 
-export { SESSION_COOKIE };
+export { SESSION_COOKIE, SESSION_SECRET_ENV };

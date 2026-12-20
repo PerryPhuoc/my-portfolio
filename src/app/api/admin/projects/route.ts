@@ -1,3 +1,5 @@
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { verifySession, SESSION_COOKIE } from "@/lib/auth";
@@ -5,6 +7,26 @@ import type { Project } from "@/data/projects";
 
 const GITHUB_API = "https://api.github.com";
 const PROJECTS_PATH = "src/data/projects.json";
+const LOCAL_PROJECTS_PATH = path.join(
+  process.cwd(),
+  "src",
+  "data",
+  "projects.json",
+);
+
+type GitHubConfig = {
+  token: string;
+  owner: string;
+  repo: string;
+};
+
+type PersistenceContext =
+  | { storage: "local" }
+  | { storage: "github"; config: GitHubConfig };
+
+type ProjectsResult =
+  | { projects: Project[]; sha: string | null }
+  | { error: NextResponse };
 
 type GitHubFile = {
   content: string;
@@ -79,7 +101,7 @@ async function requireAdmin() {
   return null;
 }
 
-function getGitHubConfig() {
+function getGitHubConfig(): GitHubConfig | null {
   const token = process.env.GITHUB_TOKEN;
   const owner = process.env.GITHUB_OWNER;
   const repo = process.env.GITHUB_REPO;
@@ -103,7 +125,42 @@ function fileUrl(owner: string, repo: string) {
   return `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${PROJECTS_PATH}`;
 }
 
-async function readProjects(owner: string, repo: string, token: string) {
+async function readLocalProjects(): Promise<ProjectsResult> {
+  try {
+    const content = await readFile(LOCAL_PROJECTS_PATH, "utf-8");
+    const parsed: unknown = JSON.parse(content);
+
+    if (!Array.isArray(parsed) || !parsed.every(isProject)) {
+      return {
+        error: NextResponse.json(
+          { error: "Local projects.json contains invalid project data." },
+          { status: 500 },
+        ),
+      };
+    }
+
+    return { projects: parsed, sha: null };
+  } catch (error) {
+    console.error("Local projects read failed:", error);
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            error instanceof SyntaxError
+              ? "Local projects.json contains invalid JSON."
+              : "Could not read src/data/projects.json from disk.",
+        },
+        { status: 500 },
+      ),
+    };
+  }
+}
+
+async function readGitHubProjects(
+  owner: string,
+  repo: string,
+  token: string,
+): Promise<ProjectsResult> {
   let response: Response;
 
   try {
@@ -167,16 +224,50 @@ async function readProjects(owner: string, repo: string, token: string) {
   }
 }
 
+async function readProjects(context: PersistenceContext): Promise<ProjectsResult> {
+  if (context.storage === "local") {
+    return readLocalProjects();
+  }
+
+  const { owner, repo, token } = context.config;
+  return readGitHubProjects(owner, repo, token);
+}
+
 async function writeProjects(
-  owner: string,
-  repo: string,
-  token: string,
+  context: PersistenceContext,
   projects: Project[],
-  sha: string,
+  sha: string | null,
   message: string,
 ) {
+  const jsonContent = `${JSON.stringify(projects, null, 2)}\n`;
+
+  if (context.storage === "local") {
+    try {
+      await writeFile(LOCAL_PROJECTS_PATH, jsonContent, "utf-8");
+      return { commit: null };
+    } catch (error) {
+      console.error("Local projects write failed:", error);
+      return {
+        error: NextResponse.json(
+          { error: "Could not write src/data/projects.json to disk." },
+          { status: 500 },
+        ),
+      };
+    }
+  }
+
+  if (!sha) {
+    return {
+      error: NextResponse.json(
+        { error: "GitHub file revision is missing; refresh and try again." },
+        { status: 500 },
+      ),
+    };
+  }
+
+  const { owner, repo, token } = context.config;
   const content = Buffer.from(
-    `${JSON.stringify(projects, null, 2)}\n`,
+    jsonContent,
     "utf-8",
   ).toString("base64");
   let response: Response;
@@ -226,25 +317,41 @@ async function writeProjects(
   };
 }
 
-async function getRequestContext() {
+async function getRequestContext(): Promise<
+  | { error: NextResponse }
+  | PersistenceContext
+> {
   const unauthorized = await requireAdmin();
 
   if (unauthorized) {
     return { error: unauthorized };
   }
 
+  if (process.env.NODE_ENV !== "production") {
+    return { storage: "local" };
+  }
+
   const config = getGitHubConfig();
 
   if (!config) {
+    const missing = [
+      !process.env.GITHUB_TOKEN && "GITHUB_TOKEN",
+      !process.env.GITHUB_OWNER && "GITHUB_OWNER",
+      !process.env.GITHUB_REPO && "GITHUB_REPO",
+    ].filter((name): name is string => Boolean(name));
+
     return {
       error: NextResponse.json(
-        { error: "GitHub configuration is missing." },
+        {
+          error: `GitHub writes require these environment variables: ${missing.join(", ")}.`,
+          missingEnvironmentVariables: missing,
+        },
         { status: 500 },
       ),
     };
   }
 
-  return { config };
+  return { storage: "github", config };
 }
 
 export async function POST(request: Request) {
@@ -267,11 +374,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid project data." }, { status: 400 });
     }
 
-    const current = await readProjects(
-      context.config.owner,
-      context.config.repo,
-      context.config.token,
-    );
+    const current = await readProjects(context);
     if ("error" in current) return current.error;
 
     if (current.projects.some((item) => item.slug === project.slug)) {
@@ -282,9 +385,7 @@ export async function POST(request: Request) {
     }
 
     const result = await writeProjects(
-      context.config.owner,
-      context.config.repo,
-      context.config.token,
+      context,
       [...current.projects, project],
       current.sha,
       `Add project: ${project.title}`,
@@ -337,11 +438,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const current = await readProjects(
-      context.config.owner,
-      context.config.repo,
-      context.config.token,
-    );
+    const current = await readProjects(context);
     if ("error" in current) return current.error;
 
     const projectIndex = current.projects.findIndex(
@@ -365,9 +462,7 @@ export async function PUT(request: Request) {
     const updatedProjects = [...current.projects];
     updatedProjects[projectIndex] = project;
     const result = await writeProjects(
-      context.config.owner,
-      context.config.repo,
-      context.config.token,
+      context,
       updatedProjects,
       current.sha,
       `Update project: ${project.title}`,
@@ -413,11 +508,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "A project slug is required." }, { status: 400 });
     }
 
-    const current = await readProjects(
-      context.config.owner,
-      context.config.repo,
-      context.config.token,
-    );
+    const current = await readProjects(context);
     if ("error" in current) return current.error;
 
     const updatedProjects = current.projects.filter((item) => item.slug !== slug);
@@ -426,9 +517,7 @@ export async function DELETE(request: Request) {
     }
 
     const result = await writeProjects(
-      context.config.owner,
-      context.config.repo,
-      context.config.token,
+      context,
       updatedProjects,
       current.sha,
       `Delete project: ${slug}`,

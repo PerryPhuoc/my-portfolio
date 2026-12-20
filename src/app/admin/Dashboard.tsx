@@ -10,12 +10,12 @@ import {
 import styles from "./dashboard.module.css";
 
 type DashboardProps = {
-  githubConfigured: boolean;
+  storageStatus: "local" | "github" | "missing";
   aiStatus: "ready" | "fallback" | "error";
 };
 
 export default function Dashboard({
-  githubConfigured,
+  storageStatus,
   aiStatus,
 }: DashboardProps) {
   const currentProjects = useSyncExternalStore(
@@ -55,10 +55,18 @@ export default function Dashboard({
           </div>
           <p className={styles.statLabel}>Storage Mode</p>
           <strong className={styles.statValueSmall}>
-            {githubConfigured ? "GitHub API" : "Local JSON"}
+            {storageStatus === "local"
+              ? "Local JSON"
+              : storageStatus === "github"
+                ? "GitHub API"
+                : "Setup required"}
           </strong>
           <span className={styles.statFoot}>
-            {githubConfigured ? "Repository writes enabled" : "Configure GitHub to enable writes"}
+            {storageStatus === "local"
+              ? "Direct src/data/projects.json writes"
+              : storageStatus === "github"
+                ? "Repository writes enabled"
+                : "Add GitHub write credentials"}
           </span>
         </article>
 

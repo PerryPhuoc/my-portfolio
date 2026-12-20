@@ -20,6 +20,12 @@ export default async function AdminPage() {
         process.env.GITHUB_OWNER &&
         process.env.GITHUB_REPO,
     );
+    const storageStatus =
+      process.env.NODE_ENV !== "production"
+        ? "local"
+        : githubConfigured
+          ? "github"
+          : "missing";
     const provider = process.env.AI_PROVIDER?.toLowerCase();
     const providerInvalid =
       Boolean(provider) && provider !== "openai" && provider !== "gemini";
@@ -38,7 +44,7 @@ export default async function AdminPage() {
 
     return (
       <Dashboard
-        githubConfigured={githubConfigured}
+        storageStatus={storageStatus}
         aiStatus={aiStatus}
       />
     );
