@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin-page-auth";
 import ProjectEditor from "./ProjectEditor";
 
 type PageProps = {
@@ -9,6 +10,7 @@ type PageProps = {
 export default async function Page({
   params,
 }: PageProps) {
+  await requireAdminPage();
   const { slug } = await params;
 
   return <ProjectEditor mode="edit" slug={slug} />;

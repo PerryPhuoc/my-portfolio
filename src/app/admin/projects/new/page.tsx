@@ -1,5 +1,7 @@
+import { requireAdminPage } from "@/lib/admin-page-auth";
 import ProjectEditor from "../[slug]/ProjectEditor";
 
-export default function NewProjectPage() {
+export default async function NewProjectPage() {
+  await requireAdminPage();
   return <ProjectEditor mode="create" />;
 }

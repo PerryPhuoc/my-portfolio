@@ -275,6 +275,7 @@ export default function CvGenerator() {
         </Link>
       </header>
 
+      <div className={`${styles.workspace} ${cv ? styles.workspaceWithPreview : ""}`}>
       <form className={`${styles.form} ${styles.noPrint}`} onSubmit={handleGenerate}>
         <label htmlFor="job-description">Job description</label>
         <textarea
@@ -391,6 +392,7 @@ export default function CvGenerator() {
           </article>
         </section>
       )}
+      </div>
     </main>
   );
 }

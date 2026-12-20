@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import styles from "./admin-panel.module.css";
 
 export default function AdminPanel() {
   const [code, setCode] = useState("");
@@ -31,31 +32,42 @@ export default function AdminPanel() {
   }
 
   return (
-    <main>
-      <h1>Owner Access</h1>
+    <main className={styles.page}>
+      <section className={styles.card}>
+        <p className={styles.eyebrow}>PRIVATE WORKSPACE</p>
+        <div className={styles.brandMark}>P</div>
+        <h1>Owner access</h1>
+        <p className={styles.description}>
+          Enter the six-digit code from your authenticator app.
+        </p>
 
-      <p>Enter your 6-digit authenticator code.</p>
+        <label htmlFor="auth-code">Authenticator code</label>
+        <input
+          id="auth-code"
+          className={styles.input}
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          value={code}
+          onChange={(event) =>
+            setCode(event.target.value.replace(/\D/g, ""))
+          }
+          placeholder="000000"
+        />
 
-      <input
-        type="text"
-        inputMode="numeric"
-        maxLength={6}
-        value={code}
-        onChange={(event) =>
-          setCode(event.target.value.replace(/\D/g, ""))
-        }
-        placeholder="000000"
-      />
+        <button
+          type="button"
+          className={styles.submit}
+          onClick={handleVerify}
+          disabled={loading || code.length !== 6}
+        >
+          {loading ? "Verifying..." : "Continue"}
+          <span aria-hidden="true">→</span>
+        </button>
 
-      <button
-        type="button"
-        onClick={handleVerify}
-        disabled={loading || code.length !== 6}
-      >
-        {loading ? "Verifying..." : "Verify"}
-      </button>
-
-      {message && <p>{message}</p>}
+        {message && <p className={styles.message} role="status">{message}</p>}
+      </section>
     </main>
   );
 }

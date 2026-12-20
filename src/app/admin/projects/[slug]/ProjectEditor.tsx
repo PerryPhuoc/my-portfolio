@@ -387,33 +387,45 @@ function ProjectEditorForm({
           </button>
         </div>
 
-        {saveState !== "idle" && (
-          <p
-            className={`${styles.saveStatus} ${
-              saveState === "error" ? styles.statusError : ""
+        <p
+          className={`${styles.saveStatus} ${
+            saveState === "error"
+              ? styles.statusError
+              : saveState === "saved"
+                ? styles.statusSaved
+                : ""
+          }`}
+          role={saveState === "error" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          <span
+            className={`${styles.statusIcon} ${
+              saveState === "saving"
+                ? styles.statusSaving
+                : saveState === "saved"
+                  ? styles.statusSaved
+                  : saveState === "error"
+                    ? styles.statusError
+                    : ""
             }`}
-            role="status"
-            aria-live="polite"
+            aria-hidden="true"
           >
-            <span
-              className={`${styles.statusIcon} ${
-                saveState === "saving"
-                  ? styles.statusSaving
-                  : saveState === "saved"
-                    ? styles.statusSaved
-                    : styles.statusError
-              }`}
-              aria-hidden="true"
-            >
-              {saveState === "saving" ? "…" : saveState === "saved" ? "✓" : "!"}
-            </span>
             {saveState === "saving"
+              ? "…"
+              : saveState === "saved"
+                ? "✓"
+                : saveState === "error"
+                  ? "!"
+                  : "·"}
+          </span>
+          {saveState === "idle"
+            ? "Idle · ready to save"
+            : saveState === "saving"
               ? "Saving"
               : saveState === "saved"
                 ? "Saved"
                 : `Error: ${error}`}
-          </p>
-        )}
+        </p>
       </form>
     </main>
   );
